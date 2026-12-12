@@ -152,6 +152,20 @@ test('device kinds and readings from Kidde documents', () => {
   delete noCaps.capabilities
   delete noCaps.cap_sensor
   assert.deepEqual(types.detectKinds(noCaps), { smoke: false, co: true, iaq: true }, 'known by its model')
+  const noReadings = copdAlarm(1, 'A')
+  for (const key of ['capabilities', 'cap_sensor', 'iaq', 'iaq_temperature', 'humidity', 'tvoc']) delete noReadings[key]
+  assert.deepEqual(
+    types.detectKinds(noReadings),
+    { smoke: false, co: true, iaq: false },
+    'known by its model, but no air quality sensors without readings',
+  )
+  // A co_alarm field alone, without a capability list, is not a CO alarm
+  assert.deepEqual(types.detectKinds({ model: 'somehub', co_alarm: false }), { smoke: false, co: false, iaq: false })
+  assert.deepEqual(
+    types.detectKinds({ model: 'EssWFAC', co_alarm: false }),
+    { smoke: true, co: true, iaq: false },
+    'a smoke model keeps its CO fallback',
+  )
   assert.equal(types.isSupported({ smoke: false, co: false, iaq: true }), false)
   assert.equal(types.modelName({ model: 'COPD-WF/AQ' }), 'COPDLQW')
   assert.equal(types.modelName({ model: 'EssWFAC' }), 'EssWFAC', 'other models keep their Kidde name')
@@ -165,3 +179,46 @@ test('device kinds and readings from Kidde documents', () => {
   assert.deepEqual(types.iaqFaultReasons({ fault_iaq: 0 }), [])
   assert.deepEqual(types.faultReasons(copdAlarm(1, 'A', { fault_iaq: 2 })), [], 'not a fault of the CO sensor')
 })
+
+test('sensors gained while running are added, and gaining one never drops another', async (t) => {
+  const sim = createSim(t)
+  sim.kidde.devices[1] = [comboAlarm(101, 'Kitchen')] // smoke + CO, no air quality readings yet
+  const { accessory, poll, api } = await sim.boot()
+  const kitchen = accessory('Kitchen')
+  assert.equal(air(kitchen), undefined, 'no air quality sensors before Kidde sends readings')
+
+  // One unusual answer: air quality readings arrive, but the capability list omits CO
+  const { iaq, iaq_temperature, humidity, tvoc, overall_iaq_status, healthy_air } = copdAlarm(0, 'x')
+  const readings = { iaq, iaq_temperature, humidity, tvoc, overall_iaq_status, healthy_air }
+  sim.kidde.devices[1] = [comboAlarm(101, 'Kitchen', { capabilities: ['smoke', 'iaq'], ...readings })]
+  await poll()
+  assert.ok(air(kitchen), 'the air quality sensors are added')
+  assert.ok(kitchen.getService(S.TemperatureSensor) && kitchen.getService(S.HumiditySensor))
+  assert.ok(kitchen.getService(S.SmokeSensor).isPrimaryService, 'the smoke sensor stays the main service')
+  assert.ok(kitchen.getService(S.CarbonMonoxideSensor), 'the CO sensor is kept')
+  assert.equal(api.registered.length, 1, 'still one accessory')
+
+  // And the CO sensor still raises its alert
+  sim.kidde.devices[1] = [comboAlarm(101, 'Kitchen', { co_alarm: true, ...readings })]
+  await poll()
+  assert.equal(co(kitchen).value, C.CarbonMonoxideDetected.CO_LEVELS_ABNORMAL)
+})
+
+test('a device listed without capabilities is not taken for a CO alarm because of a co_alarm field', async (t) => {
+  const sim = createSim(t)
+  sim.kidde.devices[1] = [{ id: 401, label: 'Mystery', model: 'somehub', co_alarm: false, battery_state: 'ok' }]
+  const { api } = await sim.boot()
+  assert.equal(api.registered.length, 0, 'no phantom CO sensor')
+})
+
+test('smoke reported by a CO alarm without a smoke sensor is flagged, not logged as a smoke alarm', async (t) => {
+  const sim = createSim(t)
+  sim.kidde.devices[1] = [copdAlarm(301, 'Office')]
+  const { accessory, poll } = await sim.boot()
+  sim.kidde.devices[1] = [copdAlarm(301, 'Office', { hardwire_smoke: true })]
+  await poll()
+  assert.ok(!sim.logged(/SMOKE ALARM/), 'no smoke alarm line for an alarm HomeKit shows no smoke on')
+  assert.ok(sim.logged(/\[error\] "Office" is reporting smoke, but Kidde lists no smoke sensor for it/))
+  assert.equal(accessory('Office').getService(S.SmokeSensor), undefined)
+})
+

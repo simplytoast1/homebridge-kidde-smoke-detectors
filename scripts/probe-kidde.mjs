@@ -361,7 +361,7 @@ const KNOWN_KEYS = new Set([
   'battery_state', 'battery_level', 'low_battery_alarm', 'offline', 'lost', 'contact_lost',
   'life', 'end_of_life_status', 'errors', 'last_seen', 'last_test_time', 'low_co_alarm',
   'iaq', 'iaq_temperature', 'humidity', 'tvoc', 'healthy_air', 'overall_iaq_status', 'iaq_state',
-  'fault_iaq',
+  'iaq_learn_countdown', 'fault_iaq',
 ])
 const WORTH_A_LOOK = /alarm|smoke|(^|_)co(_|$)|hush|batt|fault|err|offline|online|lost|connect|life|eol|test|status|state|alert|silence|mute/i
 

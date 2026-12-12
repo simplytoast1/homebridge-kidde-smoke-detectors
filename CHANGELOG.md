@@ -6,6 +6,7 @@
 - A COPDLQW's low-level CO warning, below the alarm threshold, is logged but does not raise a HomeKit CO alert. A fault of the air quality sensor shows on the air quality sensors only, never on the CO sensor, and an air quality rating the plugin does not know falls back to Kidde's healthy air score and is logged once. While the air quality sensor calibrates after setup (Learning or Calibrating, for two days), the log says how many hours are left.
 - Air quality sensors are added only when Kidde's answer carries the readings, so a model listing an IAQ capability in another format does not get sensors stuck at No Response. Once added, they are never removed by one unusual answer.
 - Accessories from earlier versions keep their Smoke Sensor even when a document has no capability list.
+- A sensor gained while running (for example the air quality sensors, once Kidde starts sending readings) never removes another sensor. Without a capability list, a CO sensor is added only for a smoke model or a known CO model, so a stray `co_alarm` field cannot create a phantom CO sensor.
 
 ## 1.0.2 (2026-11-26)
 

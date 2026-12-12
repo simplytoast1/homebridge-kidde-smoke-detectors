@@ -573,16 +573,20 @@ export class KiddeSmokeDetectorsPlatform implements DynamicPlatformPlugin {
     // never lost: one document without a capability list must not remove
     // a service and the user's automations with it. A real change is picked
     // up at the next restart.
+    // The rebuilt handler keeps every sensor the old one had, so a gain
+    // triggered by one answer can never drop a sensor that answer omits.
+    let kept: DeviceKinds | undefined
     if (
       handler &&
       ((kinds.smoke && !handler.kinds.smoke) || (kinds.co && !handler.kinds.co) || (kinds.iaq && !handler.kinds.iaq))
     ) {
+      kept = handler.kinds
       handler.destroy()
       this.handlers.delete(key)
       handler = undefined
     }
     if (!handler) {
-      this.setupAccessory(key, id, device, kinds, name, location)
+      this.setupAccessory(key, id, device, kinds, name, location, kept)
       return
     }
 
@@ -615,6 +619,10 @@ export class KiddeSmokeDetectorsPlatform implements DynamicPlatformPlugin {
     return hap.uuid.generate(`${PLUGIN_NAME}:${key}`)
   }
 
+  /**
+   * @param kept Sensors of a handler being rebuilt at runtime, which the new
+   *   one keeps whatever the triggering document says
+   */
   private setupAccessory(
     key: string,
     id: string,
@@ -622,6 +630,7 @@ export class KiddeSmokeDetectorsPlatform implements DynamicPlatformPlugin {
     kinds: DeviceKinds,
     name: string,
     location: LocationInfo,
+    kept?: DeviceKinds,
   ): void {
     const uuid = this.uuidFor(key)
     let accessory = this.accessories.get(uuid)
@@ -633,12 +642,12 @@ export class KiddeSmokeDetectorsPlatform implements DynamicPlatformPlugin {
     const keepFromBefore = (flag: string, before?: boolean): boolean =>
       !hasCapabilityList(device) && (accessory?.context[flag] ?? before) === true
     const effective: DeviceKinds = {
-      smoke: kinds.smoke || keepFromBefore('hasSmoke', accessory ? true : undefined),
-      co: kinds.co || keepFromBefore('hasCo'),
+      smoke: kinds.smoke || kept?.smoke === true || keepFromBefore('hasSmoke', accessory ? true : undefined),
+      co: kinds.co || kept?.co === true || keepFromBefore('hasCo'),
       // Air quality readings can be missing from one document while the
       // capability list is present, so a previous run's sensors are kept
       // either way
-      iaq: kinds.iaq || accessory?.context.hasIaq === true,
+      iaq: kinds.iaq || kept?.iaq === true || accessory?.context.hasIaq === true,
     }
 
     // A restored accessory still carrying an older name is renamed by its

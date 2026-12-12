@@ -197,9 +197,13 @@ export function detectKinds(device: KiddeDevice): DeviceKinds {
     return { smoke: caps.has('smoke'), co: caps.has('co'), iaq: caps.has('iaq') && hasIaqReadings(device) }
   }
   const model = typeof device.model === 'string' ? device.model.toLowerCase() : ''
-  if (CO_IAQ_MODELS.has(model)) return { smoke: false, co: true, iaq: true }
+  if (CO_IAQ_MODELS.has(model)) return { smoke: false, co: true, iaq: hasIaqReadings(device) }
+  // Kidde documents share one schema, so a co_alarm field alone does not
+  // make a device a CO alarm: a smoke-only or non-alarm device can carry
+  // co_alarm: false. Without a capability list, CO is trusted only on a
+  // smoke model (as before) or a known CO model (above).
   const smoke = SMOKE_MODELS.has(model) || 'smoke_alarm' in device
-  return { smoke, co: 'co_alarm' in device, iaq: hasIaqReadings(device) }
+  return { smoke, co: smoke && 'co_alarm' in device, iaq: hasIaqReadings(device) }
 }
 
 /**

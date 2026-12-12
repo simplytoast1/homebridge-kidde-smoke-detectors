@@ -645,7 +645,7 @@ export class SmokeAlarmAccessory {
   private logInitialState(): void {
     const d = this.device
     const name = this.displayName
-    if (isSmokeDetected(d) === true) logWarn(`SMOKE ALARM: "${name}" is reporting smoke`)
+    if (this.kinds.smoke && isSmokeDetected(d) === true) logWarn(`SMOKE ALARM: "${name}" is reporting smoke`)
     if (this.kinds.co && isCoDetected(d) === true) logWarn(`CARBON MONOXIDE ALARM: "${name}" is reporting CO`)
     if (this.kinds.co && isLowCoWarning(d)) logWarn(`"${name}" reports a low level of carbon monoxide`)
     if (this.kinds.iaq && isIaqLearning(d)) {
@@ -673,14 +673,22 @@ export class SmokeAlarmAccessory {
 
     const smokeBefore = isSmokeDetected(prev) === true
     const smokeNow = isSmokeDetected(cur) === true
-    if (!smokeBefore && smokeNow) {
-      const via =
-        readAlarmField(cur.smoke_alarm) !== true && readAlarmField(cur.hardwire_smoke) === true
-          ? ' (sounding with an interconnected alarm)'
-          : ''
-      logWarn(`SMOKE ALARM: "${name}" is reporting smoke${via}`)
-    } else if (smokeBefore && !smokeNow) {
-      logInfo(`Smoke alarm cleared on "${name}"`)
+    if (this.kinds.smoke) {
+      if (!smokeBefore && smokeNow) {
+        const via =
+          readAlarmField(cur.smoke_alarm) !== true && readAlarmField(cur.hardwire_smoke) === true
+            ? ' (sounding with an interconnected alarm)'
+            : ''
+        logWarn(`SMOKE ALARM: "${name}" is reporting smoke${via}`)
+      } else if (smokeBefore && !smokeNow) {
+        logInfo(`Smoke alarm cleared on "${name}"`)
+      }
+    } else if (!smokeBefore && smokeNow) {
+      // A CO alarm without a smoke sensor, yet Kidde reports smoke
+      logError(
+        `"${name}" is reporting smoke, but Kidde lists no smoke sensor for it, so it has no ` +
+          'Smoke Sensor in HomeKit. Please report this on the issue tracker.',
+      )
     }
 
     const coBefore = isCoDetected(prev) === true
